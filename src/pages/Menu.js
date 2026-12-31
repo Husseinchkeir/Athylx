@@ -4,7 +4,7 @@ import SportContext from '../context/SportContext.js';
 import SportDropdown from '../components/SportDropdown.js';
 
 // SPORTS INFORMATION
-const sports = [
+const presentationSports = [
   {
     name: 'Football',
     description:
@@ -64,7 +64,7 @@ const sports = [
   }
 ];
 
-const validSports = ['All', 'Football', 'Basketball', 'Tennis'];
+const defaultValidSports = ['All', 'Football', 'Basketball', 'Tennis'];
 
 const sportIcons = {
   Football: '⚽',
@@ -185,68 +185,56 @@ const matches = [
 ];
 
 // MENU COMPONENT
-const Menu = ({ initialSport }) => {
+const Menu = ({ initialSport, user }) => {
 
   // SHARED CONTEXT
-  const { favorite, demoUser } = useContext(SportContext);
+  const {
+    favorite,
+    sports: databaseSports,
+    sportsLoading,
+    sportsError,
+    refreshSports,
+    favoriteSports,
+    savedMatches,
+    addFavoriteSport,
+    removeFavoriteSport,
+    saveMatch,
+    removeSavedMatch
+  } = useContext(SportContext);
+
+  const sports = databaseSports.length
+    ? databaseSports.map((databaseSport) => {
+      const presentation = presentationSports.find(
+        (item) => item.name === databaseSport.name
+      );
+
+      return {
+        ...presentation,
+        ...databaseSport,
+        description: databaseSport.description ||
+          presentation?.description || 'Explore this sport on ATHLYX.',
+        featuredTeams: presentation?.featuredTeams || []
+      };
+    })
+    : presentationSports;
+
+  const validSports = databaseSports.length
+    ? ['All', ...databaseSports.map((sport) => sport.name)]
+    : defaultValidSports;
+
   const initialSportFilter = validSports.includes(initialSport)
     ? initialSport
     : favorite || 'All';
 
   // SIGN IN STATUS
-  const signedIn = Boolean(demoUser && demoUser.email);
-
-  // ACCOUNT-SPECIFIC STORAGE
-  const storageKey = signedIn
-    ? `sportsHubSaved:${demoUser.email}`
-    : null;
+  const signedIn = Boolean(user && user.email);
 
   // SPORT FILTER
   const [sportFilter, setSportFilter] = useState(initialSportFilter);
 
   // SEARCH
   const [search, setSearch] = useState('');
-
-  // LOAD ACCOUNT'S SAVED MATCHES
-  const [savedMatches, setSavedMatches] = useState(() => {
-
-    if (!storageKey) {
-      return [];
-    }
-
-    try {
-      const stored = localStorage.getItem(storageKey);
-
-      if (!stored) {
-        return [];
-      }
-
-      const parsed = JSON.parse(stored);
-
-      return Array.isArray(parsed) ? parsed : [];
-
-    } catch {
-      return [];
-    }
-  });
-
-  // SAVE MATCHES WHEN STATE CHANGES
-  useEffect(() => {
-
-    if (!storageKey) {
-      return;
-    }
-
-    try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify(savedMatches)
-      );
-    } catch {
-      // Continue if browser storage is unavailable
-    }
-
-  }, [savedMatches, storageKey]);
+  const [actionNotice, setActionNotice] = useState('');
 
   // Keep the route's initial selection separate from dropdown changes.
   useEffect(() => {
@@ -257,24 +245,57 @@ const Menu = ({ initialSport }) => {
     );
   }, [favorite, initialSport]);
 
-  // SAVE OR REMOVE MATCH
-  const toggleSaved = (matchName) => {
-
+  const toggleSaved = async (match) => {
     if (!signedIn) {
       return;
     }
 
-    setSavedMatches((current) => {
+    setActionNotice('');
+    const savedMatch = savedMatches.find(
+      (item) => item.match === match.match
+    );
 
-      if (current.includes(matchName)) {
-        return current.filter(
-          (name) => name !== matchName
-        );
+    try {
+      if (savedMatch) {
+        await removeSavedMatch(user, savedMatch.id);
+      } else {
+        await saveMatch(user, match);
       }
+    } catch (error) {
+      setActionNotice(
+        error.response?.data?.message ||
+        'Could not update saved matches. Check that the backend is running.'
+      );
+    }
+  };
 
-      return [...current, matchName];
+  const toggleFavorite = async (sportName) => {
+    const databaseSport = databaseSports.find(
+      (item) => item.name === sportName
+    );
 
-    });
+    if (!signedIn || !databaseSport) {
+      return;
+    }
+
+    const favoriteRecord = favoriteSports.find(
+      (item) => item.sport_id === databaseSport.id
+    );
+
+    setActionNotice('');
+
+    try {
+      if (favoriteRecord) {
+        await removeFavoriteSport(user, favoriteRecord.id);
+      } else {
+        await addFavoriteSport(user, databaseSport.id);
+      }
+    } catch (error) {
+      setActionNotice(
+        error.response?.data?.message ||
+        'Could not update favorite sports. Check that the backend is running.'
+      );
+    }
   };
 
   const showSportMatches = (sport, teamName = '') => {
@@ -321,7 +342,7 @@ const Menu = ({ initialSport }) => {
         {signedIn ? (
 
           <p>
-            Welcome, <strong>{demoUser.name}</strong>!
+            Welcome, <strong>{user.name}</strong>!
             Your saved matches belong to your profile.
           </p>
 
@@ -335,7 +356,7 @@ const Menu = ({ initialSport }) => {
         )}
 
         <p>
-          Your favorite sport:
+          Your selected sport:
           <strong> {favorite || 'Not selected'}</strong>
         </p>
 
@@ -346,13 +367,34 @@ const Menu = ({ initialSport }) => {
 
         <h2>Explore Sports</h2>
 
+        {sportsError && (
+          <p className="form-notice error" role="alert">
+            {sportsError}{' '}
+            <button type="button" onClick={() => refreshSports().catch(() => {})}>
+              Retry
+            </button>
+          </p>
+        )}
+
+        {!sportsLoading && !sportsError && databaseSports.length === 0 && (
+          <p className="muted">No database sports yet. An admin can add sports from the Admin page.</p>
+        )}
+
         <div className="grid">
 
-          {sports.map((sport) => (
+          {sports.map((sport) => {
+            const databaseSport = databaseSports.find(
+              (item) => item.name === sport.name
+            );
+            const favoriteRecord = favoriteSports.find(
+              (item) => item.sport_id === databaseSport?.id
+            );
+
+            return (
 
               <article
                 className={`card explore-sport-card explore-sport-card--${sport.name.toLowerCase()}`}
-              key={sport.name}
+                key={sport.id || sport.name}
             >
                 <div className="explore-sport-card__heading">
                   <span aria-hidden="true">{sportIcons[sport.name]}</span>
@@ -360,6 +402,21 @@ const Menu = ({ initialSport }) => {
                 </div>
 
                 <p>{sport.description}</p>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!signedIn || !databaseSport}
+                  onClick={() => toggleFavorite(sport.name)}
+                >
+                  {!signedIn
+                    ? 'Sign in to favorite'
+                    : !databaseSport
+                      ? 'Add this sport in Admin'
+                      : favoriteRecord
+                        ? 'Remove favorite'
+                        : 'Add to favorites'}
+                </button>
 
                 <div className="explore-sport-card__featured">
                   <p className="explore-sport-card__label">
@@ -389,7 +446,8 @@ const Menu = ({ initialSport }) => {
 
               </article>
 
-          ))}
+            );
+          })}
 
         </div>
 
@@ -416,6 +474,7 @@ const Menu = ({ initialSport }) => {
           <SportDropdown
             value={sportFilter}
             includeAll={true}
+            availableSports={validSports.slice(1)}
             onChange={(sport) => {
               setSportFilter(sport);
               setSearch('');
@@ -467,7 +526,12 @@ const Menu = ({ initialSport }) => {
 
             <tbody>
 
-              {filteredMatches.map((item) => (
+            {filteredMatches.map((item) => {
+              const saved = savedMatches.some(
+                (savedMatch) => savedMatch.match === item.match
+              );
+
+              return (
 
                 <tr key={`${item.sport}-${item.match}`}>
 
@@ -524,15 +588,15 @@ const Menu = ({ initialSport }) => {
                       type="button"
                       disabled={!signedIn}
                       onClick={() =>
-                        toggleSaved(item.match)
+                        toggleSaved(item)
                       }
                     >
                       <span aria-hidden="true">
-                        {savedMatches.includes(item.match) ? '✓' : '＋'}
+                        {saved ? '✓' : '＋'}
                       </span>
                       {!signedIn
                         ? 'Sign in to save'
-                        : savedMatches.includes(item.match)
+                        : saved
                           ? 'Remove'
                           : 'Save'}
                     </button>
@@ -552,9 +616,9 @@ const Menu = ({ initialSport }) => {
 
                   </td>
 
-                </tr>
-
-              ))}
+              </tr>
+              );
+            })}
 
             </tbody>
 
@@ -570,6 +634,10 @@ const Menu = ({ initialSport }) => {
             Try another sport or search term.
           </p>
 
+        )}
+
+        {actionNotice && (
+          <p className="form-notice error" role="alert">{actionNotice}</p>
         )}
 
       </section>
@@ -594,7 +662,7 @@ const Menu = ({ initialSport }) => {
           <>
 
             <p className="muted">
-              Saved for: {demoUser.name}
+            Saved for: {user.name}
             </p>
 
             {savedMatches.length === 0 ? (
@@ -628,37 +696,28 @@ const Menu = ({ initialSport }) => {
 
                   <tbody>
 
-                    {savedMatches.map((matchName) => {
+                    {savedMatches.map((match) => (
 
-                      // Find complete match information
-                      const match = matches.find(
-                        (item) => item.match === matchName
-                      );
-
-                      return (
-
-                        <tr key={matchName}>
+                        <tr key={match.id}>
 
                           <td>
-                            {match ? match.sport : '—'}
+                            {match.sport}
                           </td>
 
                           <td>
-                            {matchName}
+                            {match.match}
                           </td>
 
                           <td>
-                            {match
-                              ? match.tournament
-                              : 'Unavailable'}
+                            {match.tournament}
                           </td>
 
                           <td>
-                            {match ? match.date : '—'}
+                            {match.date}
                           </td>
 
                           <td>
-                            {match ? match.time : '—'}
+                            {match.time}
                           </td>
 
                           <td>
@@ -666,7 +725,12 @@ const Menu = ({ initialSport }) => {
                             <button
                               type="button"
                               onClick={() =>
-                                toggleSaved(matchName)
+                                removeSavedMatch(user, match.id).catch((error) => {
+                                  setActionNotice(
+                                    error.response?.data?.message ||
+                                    'Could not remove this saved match.'
+                                  );
+                                })
                               }
                             >
                               Remove
@@ -676,8 +740,7 @@ const Menu = ({ initialSport }) => {
 
                         </tr>
 
-                      );
-                    })}
+                    ))}
 
                   </tbody>
 

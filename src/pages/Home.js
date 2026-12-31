@@ -1,5 +1,5 @@
 
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import SportContext from '../context/SportContext.js';
@@ -35,22 +35,54 @@ const highlights = [
   }
 ];
 
-const sports = ['Football', 'Basketball', 'Tennis'];
+const defaultSports = ['Football', 'Basketball', 'Tennis'];
 
-const Home = () => {
+const Home = ({ user, onLogin, onLogout, onUserUpdate, authLoading }) => {
 
   // SHARED CONTEXT
   const {
     favorite,
     setFavorite,
-    demoUser,
-    setDemoUser
+    sports: databaseSports,
+    sportsError,
+    refreshSports,
+    favoriteSports,
+    addFavoriteSport
   } = useContext(SportContext);
+  const [favoriteError, setFavoriteError] = useState('');
+
+  const sports = databaseSports.length
+    ? databaseSports.map((sport) => sport.name)
+    : defaultSports;
+
+  const chooseSport = async (sportName) => {
+    setFavorite(sportName);
+    setFavoriteError('');
+
+    const databaseSport = databaseSports.find(
+      (sport) => sport.name === sportName
+    );
+    const isSaved = favoriteSports.some(
+      (item) => item.sport_id === databaseSport?.id
+    );
+
+    if (user && databaseSport && !isSaved) {
+      try {
+        await addFavoriteSport(user, databaseSport.id);
+      } catch (error) {
+        setFavoriteError(
+          error.response?.data?.message ||
+          'Could not save this favorite. Check that the backend is running.'
+        );
+      }
+    }
+  };
 
   // FAVORITE SPORT ICON
   const sportIcon =
     favorite === 'Football' ? '⚽' :
-    favorite === 'Basketball' ? '🏀' : '🎾';
+    favorite === 'Basketball' ? '🏀' :
+    favorite === 'Tennis' ? '🎾' : '🏟️';
 
   return (
     <main className="page">
@@ -64,9 +96,9 @@ const Home = () => {
             WELCOME TO ATHLYX
           </p>
 
-          {demoUser && (
+          {user && (
             <p>
-              Welcome back, {demoUser.name}! 👋
+              Welcome back, {user.name}! 👋
             </p>
           )}
 
@@ -134,13 +166,26 @@ const Home = () => {
                 className={
                   favorite === sport ? 'selected' : ''
                 }
-                onClick={() => setFavorite(sport)}
+                onClick={() => chooseSport(sport)}
               >
                 {sport.toUpperCase()}
               </button>
             ))}
 
           </div>
+
+          {sportsError && (
+            <p className="form-notice error" role="alert">
+              {sportsError}{' '}
+              <button type="button" onClick={() => refreshSports().catch(() => {})}>
+                Retry
+              </button>
+            </p>
+          )}
+
+          {favoriteError && (
+            <p className="form-notice error" role="alert">{favoriteError}</p>
+          )}
 
         </div>
 
@@ -166,9 +211,16 @@ const Home = () => {
 
         <div className="grid highlights-grid">
 
-          {highlights.map((item) => (
+          {highlights.map((item) => {
+            const databaseSport = databaseSports.find(
+              (sport) => sport.name === item.title
+            );
+            const uploadedImage = databaseSport?.image
+              ? `http://localhost:5000/uploads/${encodeURIComponent(databaseSport.image)}`
+              : item.image;
 
-            <article
+            return (
+              <article
               className={
                 `card highlight-card highlight-card--${item.title.toLowerCase()}`
               }
@@ -179,9 +231,15 @@ const Home = () => {
               <div className="highlight-card__image-wrap">
                 <img
                   className="highlight-card__image"
-                  src={item.image}
+                  src={uploadedImage}
                   alt=""
                   loading="lazy"
+                  onError={(event) => {
+                    if (databaseSport?.image &&
+                        event.currentTarget.getAttribute('src') !== item.image) {
+                      event.currentTarget.src = item.image;
+                    }
+                  }}
                 />
               </div>
 
@@ -232,9 +290,9 @@ const Home = () => {
 
               </div>
 
-            </article>
-
-          ))}
+              </article>
+            );
+          })}
 
         </div>
 
@@ -242,10 +300,11 @@ const Home = () => {
 
       {/* SIGN IN / SIGN UP */}
       <AuthPanel
-        demoUser={demoUser}
-        favorite={favorite}
-        onEnter={setDemoUser}
-        onLeave={() => setDemoUser(null)}
+        user={user}
+        onLogin={onLogin}
+        onLogout={onLogout}
+        onUserUpdate={onUserUpdate}
+        authLoading={authLoading}
       />
 
     </main>

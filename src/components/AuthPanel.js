@@ -1,339 +1,214 @@
-
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
+import api from '../api.js';
+import Login from './Login.js';
+import SportContext from '../context/SportContext.js';
 
-const initialForm = {
-  fullname: '',
-  email: '',
-  password: '',
-  confirmPassword: ''
-};
-
-const AuthPanel = ({
-  demoUser,
-  favorite,
-  onEnter,
-  onLeave
-}) => {
-
-  const [mode, setMode] = useState('signin');
-  const [form, setForm] = useState(initialForm);
+const AuthPanel = ({ user, authLoading, onLogin, onLogout, onUserUpdate }) => {
+  const {
+    favorite,
+    favoriteSports,
+    removeFavoriteSport,
+    privateDataError
+  } = useContext(SportContext);
   const [notice, setNotice] = useState('');
-
-  // Load registered demo accounts
-  const [accounts, setAccounts] = useState(() => {
-    try {
-      const stored = localStorage.getItem(
-        'sportsHubDemoAccounts'
-      );
-
-      const parsed = stored ? JSON.parse(stored) : [];
-
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
+  const [busy, setBusy] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    name: '',
+    email: '',
+    password: ''
   });
 
-  // Update input values
-  const updateField = (event) => {
-    const { name, value } = event.target;
-
-    setForm((current) => ({
-      ...current,
-      [name]: value
-    }));
-  };
-
-  // Switch Sign In / Sign Up
-  const changeMode = (newMode) => {
-    setMode(newMode);
+  const beginProfileEdit = () => {
+    setProfileForm({
+      name: user.name,
+      email: user.email,
+      password: ''
+    });
     setNotice('');
-    setForm(initialForm);
+    setEditingProfile(true);
   };
 
-  // Handle Sign In / Sign Up
-  const handleSubmit = (event) => {
+  const saveProfile = async (event) => {
     event.preventDefault();
-
+    setBusy(true);
     setNotice('');
 
-    const email = form.email.trim().toLowerCase();
+    const changes = {
+      name: profileForm.name.trim(),
+      email: profileForm.email.trim()
+    };
 
-    if (!email || !form.password) {
-      setNotice('Please enter your email and password.');
-      return;
+    if (profileForm.password) {
+      changes.password = profileForm.password;
     }
 
-    // Check if demo email is registered
-    const existingAccount = accounts.find(
-      (account) => account.email === email
-    );
-
-    // SIGN UP
-    if (mode === 'signup') {
-
-      if (!form.fullname.trim()) {
-        setNotice('Please enter your full name.');
-        return;
+    const requestConfig = {
+      headers: {
+        'X-User-Id': user.id,
+        'X-User-Role': user.role
       }
+    };
 
-      if (form.password.length < 8) {
-        setNotice('Use at least 8 characters.');
-        return;
-      }
-
-      if (form.password !== form.confirmPassword) {
-        setNotice('Passwords do not match.');
-        return;
-      }
-
-      if (existingAccount) {
-        setNotice(
-          'This email is already registered. Please sign in.'
-        );
-        return;
-      }
-
-      const newAccount = {
-        name: form.fullname.trim(),
-        email: email
-      };
-
-      const updatedAccounts = [...accounts, newAccount];
-
-      setAccounts(updatedAccounts);
-
-      // Save only profile details, not passwords
-      try {
-        localStorage.setItem(
-          'sportsHubDemoAccounts',
-          JSON.stringify(updatedAccounts)
-        );
-      } catch {
-        // Continue in memory
-      }
-
-      setForm(initialForm);
-
-      // Send full account object to App.js
-      onEnter(newAccount);
-
-      return;
+    try {
+      await api.put(`/users/${user.id}`, changes, requestConfig);
+      const response = await api.get(`/users/${user.id}`, requestConfig);
+      onUserUpdate(response.data);
+      setEditingProfile(false);
+      setNotice('Profile updated successfully.');
+    } catch (error) {
+      setNotice(
+        error.response?.data?.message ||
+        'Could not reach the ATHLYX backend at http://localhost:5000.'
+      );
+    } finally {
+      setBusy(false);
     }
+  };
 
-    // SIGN IN
-    if (mode === 'signin') {
+  const removeFavorite = async (favoriteId) => {
+    setBusy(true);
+    setNotice('');
 
-      if (!existingAccount) {
-        setNotice(
-          'Account not found. Please sign up first.'
-        );
-        return;
-      }
-
-      // Frontend demo: email registration check only
-      // Passwords are not verified or stored.
-      onEnter(existingAccount);
-
-      setForm(initialForm);
+    try {
+      await removeFavoriteSport(user, favoriteId);
+    } catch (error) {
+      setNotice(
+        error.response?.data?.message ||
+        'Could not reach the ATHLYX backend at http://localhost:5000.'
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <section className="section-card auth-section">
-
       <div className="auth-intro">
-
         <p className="eyebrow">JOIN ATHLYX</p>
-
         <h2>Your Sports. Your Space.</h2>
-
         <p>
-          Create your ATHLYX  profile,
-          discover sports schedules and save
+          Create your ATHLYX profile, discover sports schedules and save
           your favorite matches.
         </p>
-
         <div className="auth-benefits">
           <p>✓ Choose your favorite sport</p>
           <p>✓ Explore sports schedules</p>
           <p>✓ Save your favorite matches</p>
         </div>
-
       </div>
 
       <div className="auth-content">
-
-        {demoUser ? (
-
-          // ACTIVE DEMO PROFILE
+        {authLoading ? (
+          <p className="muted">Restoring your ATHLYX profile…</p>
+        ) : user ? (
           <div className="auth-welcome">
+            <p className="eyebrow">PROFILE ACTIVE</p>
+            <h3>Welcome, {user.name}! 👋</h3>
+            <p>Your email: {user.email}</p>
+            <p>Your favorite sport: <strong>{favorite}</strong></p>
 
-            <p className="eyebrow">
-               PROFILE ACTIVE
-            </p>
-
-            <h3>
-              Welcome, {demoUser.name}! 👋
-            </h3>
-
-            <p>
-              Your email: {demoUser.email}
-            </p>
-
-            <p>
-              Your favorite sport:
-              <strong> {favorite}</strong>
-            </p>
-
-            <Link
-              className="auth-submit"
-              to="/menu"
-            >
+            <Link className="auth-submit" to="/menu">
               Explore Matches →
             </Link>
+
+            {editingProfile ? (
+              <form onSubmit={saveProfile}>
+                <label htmlFor="profile-name">Full Name</label>
+                <input
+                  id="profile-name"
+                  type="text"
+                  value={profileForm.name}
+                  onChange={(event) => setProfileForm((current) => ({
+                    ...current,
+                    name: event.target.value
+                  }))}
+                  required
+                />
+
+                <label htmlFor="profile-email">Email Address</label>
+                <input
+                  id="profile-email"
+                  type="email"
+                  value={profileForm.email}
+                  onChange={(event) => setProfileForm((current) => ({
+                    ...current,
+                    email: event.target.value
+                  }))}
+                  required
+                />
+
+                <label htmlFor="profile-password">New Password (optional)</label>
+                <input
+                  id="profile-password"
+                  type="password"
+                  value={profileForm.password}
+                  onChange={(event) => setProfileForm((current) => ({
+                    ...current,
+                    password: event.target.value
+                  }))}
+                  minLength="8"
+                />
+
+                <button className="auth-submit" type="submit" disabled={busy}>
+                  {busy ? 'Saving…' : 'Save Profile'}
+                </button>
+                <button
+                  className="btn-secondary"
+                  type="button"
+                  onClick={() => setEditingProfile(false)}
+                >
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <button type="button" className="btn-secondary" onClick={beginProfileEdit}>
+                Edit Profile
+              </button>
+            )}
+
+            <h4>Favorite Sports</h4>
+            {favoriteSports.length === 0 ? (
+              <p>No favorite sports saved yet.</p>
+            ) : (
+              <ul className="clean-list">
+                {favoriteSports.map((item) => (
+                  <li key={item.id}>
+                    {item.name}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => removeFavorite(item.id)}
+                      disabled={busy}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {privateDataError && (
+              <p className="auth-notice" role="alert">{privateDataError}</p>
+            )}
+            {notice && <p className="auth-notice" role="status">{notice}</p>}
 
             <button
               type="button"
               className="btn-secondary"
-              onClick={onLeave}
+              onClick={() => {
+                onLogout();
+                setNotice('');
+              }}
             >
               Sign Out
             </button>
-
           </div>
-
         ) : (
-
-          // SIGN IN / SIGN UP
-          <div>
-
-            <div className="auth-tabs">
-
-              <button
-                type="button"
-                className={
-                  mode === 'signin' ? 'active' : ''
-                }
-                onClick={() => changeMode('signin')}
-              >
-                Sign In
-              </button>
-
-              <button
-                type="button"
-                className={
-                  mode === 'signup' ? 'active' : ''
-                }
-                onClick={() => changeMode('signup')}
-              >
-                Sign Up
-              </button>
-
-            </div>
-
-            <h3>
-              {mode === 'signin'
-                ? 'Welcome Back'
-                : 'Create Your Profile'}
-            </h3>
-
-            <form onSubmit={handleSubmit}>
-
-              {mode === 'signup' && (
-                <>
-                  <label htmlFor="auth-name">
-                    Full Name
-                  </label>
-
-                  <input
-                    id="auth-name"
-                    type="text"
-                    name="fullname"
-                    placeholder="Enter your name"
-                    value={form.fullname}
-                    onChange={updateField}
-                    required
-                  />
-                </>
-              )}
-
-              <label htmlFor="auth-email">
-                Email Address
-              </label>
-
-              <input
-                id="auth-email"
-                type="email"
-                name="email"
-                placeholder="Enter your email"
-                value={form.email}
-                onChange={updateField}
-                required
-              />
-
-              <label htmlFor="auth-password">
-                 Password
-              </label>
-
-              <input
-                id="auth-password"
-                type="password"
-                name="password"
-                placeholder="Use a password"
-                value={form.password}
-                onChange={updateField}
-                required
-              />
-
-              {mode === 'signup' && (
-                <>
-                  <label htmlFor="auth-confirm">
-                    Confirm  Password
-                  </label>
-
-                  <input
-                    id="auth-confirm"
-                    type="password"
-                    name="confirmPassword"
-                    placeholder="Confirm  password"
-                    value={form.confirmPassword}
-                    onChange={updateField}
-                    required
-                  />
-                </>
-              )}
-
-              <button
-                className="auth-submit"
-                type="submit"
-              >
-                {mode === 'signin'
-                  ? 'Confirm'
-                  : 'Create  Profile'}
-              </button>
-
-            </form>
-
-            {notice && (
-              <p className="auth-notice" role="alert">
-                {notice}
-              </p>
-            )}
-
-            <p className="auth-demo-note">
-              Frontend demo only. Sign-in checks the
-              registered email, not the password.
-              Never use a real password here.
-            </p>
-
-          </div>
-
+          <Login onLogin={onLogin} />
         )}
-
       </div>
-
     </section>
   );
 };

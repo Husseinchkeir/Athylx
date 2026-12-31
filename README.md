@@ -1,120 +1,186 @@
-# ATHLYX — Closer to the Game
+# ATHLYX — CSCI426 Phase 2
 
 **Sports Discovery and Match Management Platform**
 
-ATHLYX is a sports web application developed using ReactJS for the CSCI426 Advanced Web Programming course at Lebanese International University.
+ATHLYX is a React web application with an Express API and a MySQL database. It lets users explore sports and match schedules, save favorites and matches, and manage their profiles. Admins can manage sports and user accounts, including uploading sport images.
 
-The website allows users to explore football, basketball, and tennis, browse example match schedules, search for matches, filter sports, and save selected matches to their profiles.
+This repository contains the application source and setup files. It does not include a database schema or migration script, and this README does not claim that the project is deployed or that a particular test suite has passed.
 
-ATHLYX focuses on an interactive and responsive user experience with a dark navy interface, neon-green accents, and simple navigation.
+## Technologies
 
-## Project Information
+- React 18 and React Router
+- Node.js with Express
+- MySQL, accessed from Node.js with the `mysql2` package
+- Axios for frontend API requests
+- Multer for sport image uploads
+- bcrypt for password hashing
+- CSS for the existing interface and responsive layouts
 
-- **Student:** Hussein Chouceir
-- **Student ID:** 72330849
-- **University:** Lebanese International University (LIU)
-- **Course:** CSCI426 — Advanced Web Programming
-- **Project:** Phase 1 — Fall 2026
-- **Project Type:** Individual
+## Main Features
 
-## Features
+- User registration and login
+- Separate regular-user and admin interfaces
+- Admin sports create, read, update, and delete operations
+- Sport favorites associated with user accounts
+- Saved matches associated with user accounts
+- User profile editing and admin user management
+- Sport image upload, replacement, display, and cleanup
+- Home, About, Sports Menu, and Contact pages
 
-### Sports Exploration
-Users can browse football, basketball, and tennis through the Home and Sports Menu pages.
+## Project Structure
 
-### Favorite Sport
-Users can select a preferred sport from the Home page. The selected preference is stored in the browser.
-
-### Sports Menu
-Users can view example match schedules, search for matches, and filter results by sport.
-
-### User Profiles
-The website includes a frontend registration and sign-in demonstration. Users can create a local profile and sign out.
-
-### Saved Matches
-Signed-in profiles can save and remove selected matches. Saved data is kept in the browser.
-
-### Responsive Design
-The interface includes responsive layouts, navigation, sports cards, and match tables for different screen sizes.
-
-## Website Pages
-
-| Page | Description |
-|---|---|
-| Home | Introduction, sports highlights, favorite sport selection, and account interface |
-| About | Website information and purpose |
-| Sports Menu | Match schedules, search, filtering, and saved matches |
-| Contact | Contact form and information |
-
-## Technologies and Course Concepts
-
-The project applies the following ReactJS and JavaScript concepts covered in the course materials:
-
-| Concept | Purpose in ATHLYX |
-|---|---|
-| ReactJS | Building website components |
-| JavaScript (.js) | Application logic and interactions |
-| React Router | Navigation between pages |
-| Components | Organizing the website into reusable sections |
-| Props | Passing information between components |
-| useState | Managing changing values |
-| useEffect | Handling updates and side effects |
-| useContext | Sharing information between components |
-| React Events | Handling buttons and form interactions |
-| CSS | Website styling and responsive layouts |
-
-## Installation
-
-### Requirements
-
-- Node.js
-- npm
-
-### Run Locally
-
-Clone the repository:
-
-```bash
-git clone https://github.com/Husseinchkeir/sport-hub-new.git
+```text
+Athlyx1/
+├── server/
+│   ├── uploads/                 # Uploaded sport images (created if missing)
+│   ├── config.js                # MySQL connection
+│   ├── server.js                # Express routes and Multer setup
+│   ├── package.json
+│   ├── package-lock.json
+│   └── .env.example
+├── src/
+│   ├── components/
+│   │   ├── Login.js
+│   │   ├── Dashboard.js
+│   │   ├── AuthPanel.js
+│   │   ├── Footer.js
+│   │   ├── NavBar.js
+│   │   └── SportDropdown.js
+│   ├── pages/
+│   │   ├── Home.js
+│   │   ├── About.js
+│   │   ├── Menu.js
+│   │   ├── Contact.js
+│   │   └── Admin.js
+│   ├── context/
+│   │   └── SportContext.js
+│   ├── assets/
+│   │   └── athlyx-icon.png
+│   ├── styles/
+│   ├── App.js
+│   ├── api.js
+│   └── main.js
+├── docs/
+│   └── screenshots/
+│       └── README.md            # Screenshot capture checklist
+├── public/
+├── package.json
+├── package-lock.json
+├── webpack.config.cjs
+├── index.html
+├── README.md
+└── .gitignore
 ```
 
-Open the project directory:
+`server/.env` is a local configuration file and is intentionally not listed or included in this documentation. `server/uploads/` is used for uploaded files. The `dist/` build output is generated by the frontend build command and is not source code.
 
-```bash
-cd sport-hub-new
-```
+## Requirements and Prerequisites
 
-Install dependencies:
+- Node.js and npm
+- A running MySQL server
+- The `athlyx_db` database and the tables described below
+- Two terminal windows for running the backend and frontend together
 
-```bash
+## Database Setup
+
+The backend connects to the database named `athlyx_db`. The repository does not contain a SQL schema or migration file, so use the existing Phase 2 database or create the tables with columns compatible with the application before starting the server.
+
+The backend queries require these columns:
+
+| Table | Required columns |
+|---|---|
+| `users` | `id`, `name`, `email`, `password`, `role` |
+| `sports` | `id`, `name`, `category`, `description`, `image` |
+| `favorites` | `id`, `user_id`, `sport_id` |
+| `saved_matches` | `id`, `user_id`, `sport`, `match_name`, `match_date`, `match_time`, `tournament`, `source` |
+
+The application uses these relationships:
+
+- `favorites.user_id` refers to `users.id`.
+- `favorites.sport_id` refers to `sports.id`.
+- `saved_matches.user_id` refers to `users.id`.
+
+Registration stores a bcrypt hash in `users.password` and assigns the `user` role. The Admin page can manage sports and user accounts. To bootstrap a local administrator, use a trusted account and set its `users.role` to `admin` directly in your local MySQL database. Do not make an admin role available in public registration.
+
+Configure the MySQL connection with the variables shown in `server/.env.example`: `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. Copy that template to `server/.env` and enter your local connection values there. Do not commit or share `server/.env`.
+
+## Backend Setup
+
+From the project root, install the backend dependencies and create the local environment file:
+
+```powershell
+cd server
 npm install
+Copy-Item .env.example .env
 ```
 
-Start the application:
+Edit `server/.env` with your MySQL connection settings and make sure `DB_NAME` is `athlyx_db`. Then start the API:
 
-```bash
+```powershell
+npm start
+```
+
+The Express server listens on port `5000`. The frontend API module currently sends requests to `http://localhost:5000`.
+
+## Frontend Setup
+
+Open a second terminal at the project root, then install and start the React development server:
+
+```powershell
+npm install
 npm run dev
 ```
 
-The local website address will appear in the terminal.
+The Webpack configuration uses `127.0.0.1:3000` for the local frontend. Open `http://127.0.0.1:3000` in a browser. To create a production build, run `npm run build`; Webpack writes generated files to `dist/`.
 
-For Windows PowerShell, `npm.cmd` can be used instead of `npm` when script execution is restricted.
+## Image Uploads
 
-### Production Build
+Admins can add an image when creating a sport or replace it while editing. Multer uses disk storage in `server/uploads/` and serves those files from the backend under `/uploads/`.
 
-```bash
-npm run build
-```
+- Maximum file size: **5 MB**
+- Supported formats: **JPEG/JPG, PNG, GIF, and WebP**
+- The sports table stores the generated image filename in `sports.image`, not the image binary.
+- A stored file can be opened at `http://localhost:5000/uploads/<filename>` while the backend is running.
+- If a sport image is replaced or the sport is deleted, the backend attempts to remove the old uploaded file.
+- Existing page imagery remains available as a fallback when a sport has no uploaded image.
 
-The generated website files are placed in the `dist` folder.
+## Authentication and Security Note
 
+Login checks the submitted password against the bcrypt hash in MySQL and returns the user's `id`, `name`, `email`, and `role`. React keeps the current user in application state and saves those safe fields in browser `localStorage` so the interface can restore them after a refresh. Passwords are not stored in `localStorage`.
 
+This classroom implementation does **not** use JWT, cookies, or server sessions. Authenticated API requests send the user ID and role in frontend supplied headers. A user can change local storage or forge those headers, so the backend cannot cryptographically verify identity or role. This is not secure production authentication; do not use it to protect real user data or administrative operations.
 
-## GitHub and Deployment
+## Screenshots
 
-The source code is maintained using Git and GitHub.
+The following screenshots were captured from the ATHLYX application:
 
-**Repository:**
+### Home page
 
-https://github.com/Husseinch
-**Live Website:** https://athylx-nu.vercel.app
+<img src="docs/screenshots/home.png" alt="ATHLYX home page" width="900">
+
+### Sign-in interface
+
+<img src="docs/screenshots/login.png" alt="ATHLYX sign-in interface" width="900">
+
+### Sports Menu
+
+<img src="docs/screenshots/sports-menu.png" alt="ATHLYX Sports Menu page" width="900">
+
+### Match schedule and saved matches area
+
+<img src="docs/screenshots/match-schedule.png" alt="ATHLYX sports match schedule and saved matches section" width="900">
+
+### Contact page
+
+<img src="docs/screenshots/contact.png" alt="ATHLYX Contact page" width="900">
+
+### Admin sport image upload
+
+<img src="docs/screenshots/admin-add-sport.png" alt="ATHLYX Admin add sport form with selected image preview" width="900">
+
+### Admin user management
+
+<img src="docs/screenshots/admin-manage-users.png" alt="ATHLYX Admin user management table" width="900">
+## Conclusion and Possible Future Improvements
+
+ATHLYX brings sports discovery, account features, saved data, admin tools, and image uploads into one university project. Possible future work includes adding a checked-in database migration, improving automated coverage, and replacing the classroom identity-header approach with a secure server-managed authentication design before any production use.

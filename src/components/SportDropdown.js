@@ -1,21 +1,35 @@
 
 import { useState } from 'react';
 
+const defaultSports = [
+  { name: 'Football', icon: '⚽' },
+  { name: 'Basketball', icon: '🏀' },
+  { name: 'Tennis', icon: '🎾' }
+];
+
+const sportIcons = {
+  Football: '⚽',
+  Basketball: '🏀',
+  Tennis: '🎾'
+};
+
 const SportDropdown = ({
   value,
   onChange,
   includeAll = false,
   includeOther = false,
+  availableSports,
   ariaLabel
 }) => {
 
   const [open, setOpen] = useState(false);
 
-  const sports = [
-    { name: 'Football', icon: '⚽' },
-    { name: 'Basketball', icon: '🏀' },
-    { name: 'Tennis', icon: '🎾' }
-  ];
+  const sports = Array.isArray(availableSports)
+    ? availableSports.map((name) => ({
+      name,
+      icon: sportIcons[name] || '🏟️'
+    }))
+    : defaultSports;
 
   const options = [
     ...(includeAll ? [{ name: 'All', icon: '🏟️' }] : []),

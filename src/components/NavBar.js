@@ -10,10 +10,13 @@ const navItems = [
   { path: '/contact', label: 'Contact' }
 ];
 
-const NavBar = () => {
+const NavBar = ({ user }) => {
 
   // Mobile menu state
   const [open, setOpen] = useState(false);
+  const visibleNavItems = user?.role === 'admin'
+    ? [...navItems, { path: '/admin', label: 'Admin' }]
+    : navItems;
 
   return (
     <header className="site-header">
@@ -44,7 +47,7 @@ const NavBar = () => {
         {/* NAVIGATION LINKS */}
         <div className={open ? 'nav-links open' : 'nav-links'}>
 
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
